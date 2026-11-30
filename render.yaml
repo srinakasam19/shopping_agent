@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: shopping-agent
+    runtime: python
+    plan: free
+    buildCommand: pip install uv && uv sync --frozen --no-dev
+    startCommand: uv run sh -c "python src/setup_db.py && streamlit run app.py --server.address=0.0.0.0 --server.port=$PORT --server.headless=true"
+    healthCheckPath: /_stcore/health
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false
+      - key: PYTHON_VERSION
+        value: "3.12.0"
