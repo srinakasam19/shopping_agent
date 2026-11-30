@@ -4,7 +4,8 @@ import os
 
 import streamlit as st
 
-from src.agent import build_agent, chat
+from src.agent import MODEL_NAME, build_agent, chat_with_trace
+from src.tools import get_catalog_categories, get_recent_orders
 
 st.set_page_config(page_title="AI Shopping Agent", page_icon="🛒", layout="centered")
 
@@ -26,10 +27,29 @@ def get_agent():
     return build_agent()
 
 
+def _render_tool_trace(trace: list[dict]) -> None:
+    """Display tool calls made by the agent in a collapsible expander."""
+    if not trace:
+        return
+    label = f"🔧 Agent Tool Trace ({len(trace)} call{'s' if len(trace) != 1 else ''})"
+    with st.expander(label, expanded=False):
+        for step in trace:
+            args_str = ", ".join(f"{k}={v!r}" for k, v in step["args"].items())
+            st.markdown(f"- **`{step['tool']}({args_str})`** → {step['summary']}")
+
+
+# ── Main Guard ───────────────────────────────────────────────────────────────
+if not os.getenv("GROQ_API_KEY"):
+    st.title("🛒 AI Shopping Agent")
+    st.error("**GROQ_API_KEY** is not set. Add it to a `.env` file in the project root.")
+    st.stop()
+
+agent = get_agent()
+
 # ── Sidebar ──────────────────────────────────────────────────────────────────
 with st.sidebar:
     st.markdown("### 🛒 AI Shopping Agent")
-    st.caption("Powered by LangChain + GroqCloud")
+    st.caption(f"Model: `{MODEL_NAME}` • GroqCloud")
     st.divider()
 
     if st.button("➕ New chat", use_container_width=True, type="primary"):
@@ -42,17 +62,28 @@ with st.sidebar:
         if st.button(q, use_container_width=True):
             pending = q
 
-# ── Main ─────────────────────────────────────────────────────────────────────
-st.title("🛒 AI Shopping Agent")
-st.caption("Search products, compare prices & place orders — all by chatting.")
+    st.divider()
+    with st.expander("📦 Store Categories (32 items)", expanded=False):
+        for cat in get_catalog_categories():
+            st.caption(f"• **{cat['category']}** ({cat['count']})")
 
-if not os.getenv("GROQ_API_KEY"):
-    st.error("**GROQ_API_KEY** is not set. Add it to a `.env` file in the project root.")
-    st.stop()
+    orders = get_recent_orders(limit=5)
+    with st.expander(f"🧾 Recent Orders ({len(orders)})", expanded=bool(orders)):
+        if not orders:
+            st.caption("No orders yet. Ask the agent to buy something!")
+        else:
+            for o in orders:
+                st.caption(f"**#{o['id']}** {o['product_name']} — ${o['price']:.2f}")
+
+# ── Main Chat ────────────────────────────────────────────────────────────────
+st.title("🛒 AI Shopping Agent")
+st.caption("Search products, inspect ratings, and place orders via LangChain tool-calling.")
 
 for m in st.session_state.messages:
     with st.chat_message(m["role"]):
         st.markdown(m["content"])
+        if m["role"] == "assistant" and m.get("trace"):
+            _render_tool_trace(m["trace"])
 
 prompt = st.chat_input("Ask for a product or place an order…") or pending
 
@@ -64,8 +95,12 @@ if prompt:
     with st.chat_message("assistant"):
         with st.spinner("Thinking…"):
             try:
-                reply = chat(get_agent(), st.session_state.messages)
+                reply, trace = chat_with_trace(agent, st.session_state.messages)
             except Exception as e:
-                reply = f"Sorry, something went wrong: `{e}`"
+                reply, trace = f"Sorry, something went wrong: `{e}`", []
         st.markdown(reply)
-    st.session_state.messages.append({"role": "assistant", "content": reply})
+        _render_tool_trace(trace)
+
+    st.session_state.messages.append(
+        {"role": "assistant", "content": reply, "trace": trace}
+    )

@@ -19,7 +19,9 @@
 | 🔍 **Smart Search** | Natural language queries → structured catalog search with filters for price, rating, category & organic |
 | ⭐ **Live Ratings** | Aggregated customer reviews from an internal ratings API |
 | 🛒 **One-Click Orders** | Say *"order the honey"* and the agent confirms & places it |
-| 🤖 **Tool-Calling Agent** | LangChain agent with `search_products` and `place_order` tools — no prompt-hacking, real function calls |
+| 🤖 **Tool-Calling Agent** | LangChain agent with `search_products`, `place_order`, and `list_orders` tools |
+| 🔧 **Live Tool Trace** | Expandable trace under every reply showing exact function calls & arguments |
+| 🧾 **Order Persistence** | Live order history in the sidebar backed by SQLite |
 | ⚡ **Blazing Fast** | Powered by `openai/gpt-oss-120b` on **GroqCloud** for ultra-low latency inference |
 | 🐳 **Docker Ready** | One-command deploy with `docker compose` |
 
@@ -112,6 +114,8 @@ shopping-agent/
 │   ├── tools.py         # search_products & place_order tools
 │   ├── reviews_api.py   # Aggregated product ratings from SQLite
 │   └── setup_db.py      # DB schema + seed data (32 products, 90+ reviews)
+├── tests/
+│   └── test_store.py    # Unit tests for search, ratings & orders
 ├── compose.yaml         # Docker Compose config
 ├── Dockerfile           # Multi-stage build with uv
 ├── pyproject.toml       # Dependencies
@@ -128,6 +132,14 @@ shopping-agent/
 - **Database**: SQLite — zero-config, embedded, 32 grocery products + reviews
 - **Package Manager**: [uv](https://docs.astral.sh/uv/) — 10-100x faster than pip
 - **Container**: Docker + Compose with health checks
+
+---
+
+## 🧪 Run Tests
+
+```bash
+uv run python -m unittest discover -s tests -v
+```
 
 ---
 

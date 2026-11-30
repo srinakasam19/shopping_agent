@@ -1,4 +1,4 @@
-"""LangChain tools — product search + order placement backed by SQLite."""
+"""LangChain tools — product search, order placement, and order history backed by SQLite."""
 
 from __future__ import annotations
 
@@ -17,6 +17,27 @@ def _connect() -> sqlite3.Connection:
     return conn
 
 
+def get_recent_orders(limit: int = 10) -> list[dict]:
+    """Fetch recent orders from SQLite (used by both the tool and the UI)."""
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT id, product_id, product_name, price, ordered_at "
+            "FROM orders ORDER BY id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_catalog_categories() -> list[dict]:
+    """Return product counts per category for catalog discovery."""
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT category, COUNT(*) AS count FROM products "
+            "GROUP BY category ORDER BY category"
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
 @tool
 def search_products(
     keyword: Optional[str] = None,
@@ -29,8 +50,8 @@ def search_products(
     """Search the grocery catalog.
 
     Args:
-        keyword: Term matched against product name and category (e.g. "honey").
-                 Do NOT include words like "organic" here — use organic_only instead.
+        keyword: Term matched against product name, category, and description
+                 (e.g. "honey", "omega-3"). Do NOT include "organic" — use organic_only.
         category: Exact category filter. One of: honey, oil, nuts, seeds,
                   grains, tea, coffee, snacks, dairy-alt.
         max_price: Maximum price in USD (inclusive).
@@ -46,8 +67,9 @@ def search_products(
     params: list = []
 
     if keyword:
-        clauses.append("(name LIKE ? OR category LIKE ?)")
-        params += [f"%{keyword}%", f"%{keyword}%"]
+        clauses.append("(name LIKE ? OR category LIKE ? OR description LIKE ?)")
+        like = f"%{keyword}%"
+        params += [like, like, like]
     if category:
         clauses.append("category = ?")
         params.append(category.lower())
@@ -60,14 +82,16 @@ def search_products(
     if organic_only:
         clauses.append("is_organic = 1")
 
-    where = (" AND ".join(clauses)) if clauses else "1=1"
+    where = " AND ".join(clauses) if clauses else "1=1"
     sql = f"SELECT id, name, category, price, description, is_organic FROM products WHERE {where}"
 
     with _connect() as conn:
         products = [dict(r) for r in conn.execute(sql, params).fetchall()]
 
-    # Enrich with ratings from reviews table
-    ratings = {r["product_id"]: r for r in get_ratings_for_products([p["id"] for p in products])}
+    ratings = {
+        r["product_id"]: r
+        for r in get_ratings_for_products([p["id"] for p in products])
+    }
 
     results = []
     for p in products:
@@ -104,4 +128,10 @@ def place_order(product_id: int) -> dict:
     return {"success": True, "order": dict(order)}
 
 
-TOOLS = [search_products, place_order]
+@tool
+def list_orders(limit: int = 10) -> list[dict]:
+    """List the customer's recent placed orders from the database."""
+    return get_recent_orders(limit=limit)
+
+
+TOOLS = [search_products, place_order, list_orders]
