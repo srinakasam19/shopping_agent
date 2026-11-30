@@ -41,10 +41,11 @@ def build_agent():
     return llm.bind_tools(TOOLS)
 
 
-def chat(agent, messages: list[dict]) -> str:
+def chat(agent, messages: list[dict], max_tool_rounds: int = 8) -> str:
     """Run the agent on a conversation and return its final text reply."""
-    from langchain_core.messages import HumanMessage, AIMessage
+    from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
+    tools_by_name = {t.name: t for t in TOOLS}
     lc_messages = [SystemMessage(content=SYSTEM_PROMPT)]
     for m in messages:
         if m["role"] == "user":
@@ -54,17 +55,26 @@ def chat(agent, messages: list[dict]) -> str:
 
     response = agent.invoke(lc_messages)
 
-    # If the model wants to call tools, execute them and get a final answer
-    if response.tool_calls:
-        from langchain_core.messages import ToolMessage
-
+    # Execute tool calls in a loop so multi-step searches/orders complete cleanly
+    rounds = 0
+    while getattr(response, "tool_calls", None) and rounds < max_tool_rounds:
+        rounds += 1
         lc_messages.append(response)
         for tc in response.tool_calls:
-            tool_fn = {t.name: t for t in TOOLS}[tc["name"]]
-            result = tool_fn.invoke(tc["args"])
+            tool_fn = tools_by_name.get(tc["name"])
+            if tool_fn is None:
+                result = f"Error: unknown tool '{tc['name']}'"
+            else:
+                result = tool_fn.invoke(tc["args"])
             lc_messages.append(
                 ToolMessage(content=str(result), tool_call_id=tc["id"])
             )
         response = agent.invoke(lc_messages)
 
-    return response.content
+    content = response.content
+    if isinstance(content, list):
+        content = "".join(
+            part.get("text", "") if isinstance(part, dict) else str(part)
+            for part in content
+        )
+    return (content or "").strip() or "I couldn't generate a response. Please try rephrasing your request."

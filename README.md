@@ -1,6 +1,8 @@
 # 🛒 AI Shopping Agent
 
 > **An AI-powered grocery shopping assistant** — search products, compare prices, read ratings, and place orders through natural conversation. Built with **LangChain**, **Streamlit**, and **GroqCloud**.
+>
+> 🔗 **Live Demo**: [shopping-agent-skwk.onrender.com](https://shopping-agent-skwk.onrender.com)
 
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![LangChain](https://img.shields.io/badge/LangChain-1.5+-1C3C3C?logo=langchain&logoColor=white)
@@ -61,7 +63,7 @@
 
 ```bash
 # 1. Clone and enter the project
-git clone https://github.com/<your-username>/shopping-agent.git
+git clone https://github.com/srinakasam19/shopping_agent.git
 cd shopping-agent
 
 # 2. Add your API key
