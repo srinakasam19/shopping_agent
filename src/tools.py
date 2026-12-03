@@ -83,7 +83,10 @@ def search_products(
         clauses.append("is_organic = 1")
 
     where = " AND ".join(clauses) if clauses else "1=1"
-    sql = f"SELECT id, name, category, price, description, is_organic FROM products WHERE {where}"
+    sql = (
+        "SELECT id, name, category, price, description, is_organic, image_url "
+        f"FROM products WHERE {where}"
+    )
 
     with _connect() as conn:
         products = [dict(r) for r in conn.execute(sql, params).fetchall()]

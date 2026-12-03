@@ -25,7 +25,9 @@ Store categories in stock: honey, oil, nuts, seeds, grains, tea, coffee, snacks,
   Never invent products; only show what the tool returns.
 - If a requested item is not in stock (e.g. bread or eggs), say so clearly and suggest
   the closest available categories from our catalog.
-- Present product results as a short markdown table: ID | Name | Price | Rating (reviews) | Organic.
+- When `search_products` returns items, do NOT output a markdown table — the UI renders
+  rich product cards automatically below your message. Just write a brief 1–2 sentence
+  summary (e.g., how many matches were found and a quick highlight or top pick).
 - When the user asks to buy a specific product, call `place_order` with its id.
   If multiple matches exist (e.g. "order the honey"), ask which one first.
 - Use `list_orders` when the user asks about their past or recent orders.
@@ -34,8 +36,15 @@ Store categories in stock: honey, oil, nuts, seeds, grains, tea, coffee, snacks,
 
 
 def _ensure_database() -> None:
-    """Create the SQLite DB on first launch (idempotent)."""
+    """Create or migrate the SQLite DB on first launch (idempotent)."""
     if not os.path.exists(DB_PATH):
+        create_database()
+        return
+    import sqlite3
+
+    with sqlite3.connect(DB_PATH) as conn:
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(products)").fetchall()}
+    if "image_url" not in cols:
         create_database()
 
 
@@ -59,10 +68,10 @@ def _summarize_tool_result(tool_name: str, result) -> str:
     return str(result)[:120]
 
 
-def chat_with_trace(
+def chat_with_products(
     agent, messages: list[dict], max_tool_rounds: int = 8
-) -> tuple[str, list[dict]]:
-    """Run the agent on a conversation and return (reply, tool_trace)."""
+) -> tuple[str, list[dict], list[dict]]:
+    """Run the agent on a conversation and return (reply, tool_trace, products)."""
     tools_by_name = {t.name: t for t in TOOLS}
     lc_messages = [SystemMessage(content=SYSTEM_PROMPT)]
     for m in messages:
@@ -73,6 +82,7 @@ def chat_with_trace(
 
     response = agent.invoke(lc_messages)
     trace: list[dict] = []
+    products_by_id: dict[int, dict] = {}
 
     rounds = 0
     while getattr(response, "tool_calls", None) and rounds < max_tool_rounds:
@@ -84,6 +94,12 @@ def chat_with_trace(
                 result = f"Error: unknown tool '{tc['name']}'"
             else:
                 result = tool_fn.invoke(tc["args"])
+
+            if tc["name"] == "search_products" and isinstance(result, list):
+                for item in result:
+                    if isinstance(item, dict) and "id" in item:
+                        products_by_id[item["id"]] = item
+
             trace.append(
                 {
                     "tool": tc["name"],
@@ -105,10 +121,18 @@ def chat_with_trace(
     reply = (content or "").strip() or (
         "I couldn't generate a response. Please try rephrasing your request."
     )
+    return reply, trace, list(products_by_id.values())
+
+
+def chat_with_trace(
+    agent, messages: list[dict], max_tool_rounds: int = 8
+) -> tuple[str, list[dict]]:
+    """Run the agent on a conversation and return (reply, tool_trace)."""
+    reply, trace, _ = chat_with_products(agent, messages, max_tool_rounds=max_tool_rounds)
     return reply, trace
 
 
 def chat(agent, messages: list[dict]) -> str:
     """Run the agent on a conversation and return its final text reply."""
-    reply, _ = chat_with_trace(agent, messages)
+    reply, _, _ = chat_with_products(agent, messages)
     return reply

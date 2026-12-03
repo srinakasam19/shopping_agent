@@ -24,9 +24,15 @@ def create_database() -> None:
                 category TEXT,
                 price REAL,
                 description TEXT,
-                is_organic INTEGER DEFAULT 0
+                is_organic INTEGER DEFAULT 0,
+                image_url TEXT
             )
         """)
+
+        # Migrate existing DBs created before image_url was added
+        cols = {row[1] for row in cursor.execute("PRAGMA table_info(products)").fetchall()}
+        if "image_url" not in cols:
+            cursor.execute("ALTER TABLE products ADD COLUMN image_url TEXT")
 
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS reviews (
@@ -91,7 +97,13 @@ def create_database() -> None:
             (31, "Organic Coconut Milk",         "dairy-alt",     3.99, "Full-fat organic coconut milk, great for curries",                   1),
             (32, "Soy Milk",                     "dairy-alt",     3.49, "Unsweetened soy milk, high protein",                                 0),
         ]
-        cursor.executemany("INSERT OR REPLACE INTO products VALUES (?, ?, ?, ?, ?, ?)", products)
+        products_with_images = [
+            (*p, f"assets/images/{p[2]}.jpg") for p in products
+        ]
+        cursor.executemany(
+            "INSERT OR REPLACE INTO products VALUES (?, ?, ?, ?, ?, ?, ?)",
+            products_with_images,
+        )
 
         reviews = [
             # Honey

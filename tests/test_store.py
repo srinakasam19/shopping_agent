@@ -26,6 +26,8 @@ class StoreTests(unittest.TestCase):
             self.assertTrue(item["is_organic"])
             self.assertLessEqual(item["price"], 20.0)
             self.assertGreaterEqual(item["average_rating"], 4.5)
+            self.assertTrue(item["image_url"].startswith("assets/images/"))
+            self.assertTrue(Path(item["image_url"]).exists())
 
     def test_search_by_description_keyword(self) -> None:
         results = tools.search_products.invoke({"keyword": "omega-3"})
